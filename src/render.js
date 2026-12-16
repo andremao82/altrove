@@ -1,6 +1,6 @@
 // Disegno isometrico su Canvas 2D: cubi a facce piatte, nebbia verso il basso,
 // viandante con lanterna, meta luminosa e manovelle.
-import { mechPhase, transformPoint, transformVec, settledPos, depthOf } from './world.js';
+import { mechPhase, transformPoint, transformVec, settledPos, depthOf } from './world.js?v=3';
 
 const C30 = Math.cos(Math.PI / 6);
 
@@ -155,17 +155,22 @@ export class Renderer {
       items.push({ kind: 'block', bi, b, m, ph, corners, cy: centre[1], depth: depthOf(centre) + b.bias });
     });
     if (scene.player) items.push({ kind: 'player', depth: scene.player.depth, ...scene.player });
+    world.mechs.forEach((m, mi) => {
+      if (m.leverBlock >= 0) items.push({ kind: 'lever', mi, depth: this.blockDepth(world, m.leverBlock) + 0.98 });
+    });
     const gd = this.blockDepth(world, world.goalBlock);
     items.push({ kind: 'goal', depth: gd + 0.98 });
     items.sort((a, b) => a.depth - b.depth || (a.cy || 0) - (b.cy || 0));
 
     this.hits = [];
+    this.handleHits = [];
     for (const it of items) {
       if (it.kind === 'block') this.drawBlock(it, scene);
       else if (it.kind === 'player') this.drawPlayer(it, time);
+      else if (it.kind === 'lever') this.drawHandle(world, it.mi, time);
       else this.drawGoal(world, time, scene.goalReached);
     }
-    this.drawHandles(world, time);
+    world.mechs.forEach((m, mi) => { if (m.handle && m.leverBlock < 0) this.drawHandle(world, mi, time); });
     if (scene.marker) this.drawMarker(scene.marker, time);
   }
 
@@ -314,14 +319,14 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawHandles(world, time) {
+  drawHandle(world, mi, time) {
     const { ctx } = this;
     const s = this.view.s;
-    this.handleHits = [];
-    world.mechs.forEach((m, mi) => {
-      if (!m.handle) return;
-      const [x, y] = this.project(m.handle);
-      const r = s * 0.26;
+    const m = world.mechs[mi];
+    {
+      const lever = m.leverBlock >= 0;
+      const [x, y] = this.project(lever ? this.topCentre(world, m.leverBlock) : m.handle);
+      const r = s * (lever ? 0.2 : 0.26);
       const ang = mechPhase(m) * Math.PI / 2 * (m.type === 'slide' ? 2 : 1);
       ctx.save();
       ctx.translate(x, y);
@@ -352,7 +357,7 @@ export class Renderer {
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.ellipse(x, y, r * 1.45, r * 0.9, 0, 0, Math.PI * 2); ctx.stroke();
       this.handleHits.push({ mi, x, y, r: Math.max(26, r * 1.8) });
-    });
+    }
   }
 
   drawMarker(mk, time) {

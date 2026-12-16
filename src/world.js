@@ -80,7 +80,10 @@ export function buildWorld(def) {
       pingpong: !!m.pingpong,
       initial: m.state || 0,
       state: m.state || 0,
-      handle: m.handle || null,
+      handle: m.lever ? [m.lever[0] + 0.5, m.lever[1] + 1, m.lever[2] + 0.5] : (m.handle || null),
+      // leva: il meccanismo si aziona solo stando su questa piastrella
+      lever: m.lever || null,
+      leverBlock: -1,
       anim: null, // { from, to, t }
     };
   });
@@ -90,6 +93,11 @@ export function buildWorld(def) {
   world.startBlock = findBlockAt(world, def.start);
   if (world.goalBlock < 0) throw new Error(`Livello "${def.name}": nessun blocco alla meta ${def.goal}`);
   if (world.startBlock < 0) throw new Error(`Livello "${def.name}": nessun blocco alla partenza ${def.start}`);
+  for (const m of world.mechs) {
+    if (!m.lever) continue;
+    m.leverBlock = world.blocks.findIndex((b) => b.mech < 0 && key3(b.base) === key3(m.lever));
+    if (m.leverBlock < 0) throw new Error(`Livello "${def.name}": nessun blocco fisso per la leva ${m.lever}`);
+  }
   return world;
 }
 
@@ -194,7 +202,7 @@ export function findPath(graph, from, to) {
   return null;
 }
 
-function component(graph, from) {
+export function component(graph, from) {
   const seen = new Set([from]);
   const queue = [from];
   if (!graph.neighbors.has(from)) return seen;
@@ -209,27 +217,36 @@ function component(graph, from) {
 // Risolutore: ricerca in ampiezza su (stati dei meccanismi, zona raggiungibile).
 // Restituisce il numero minimo di azionamenti, o -1 se il livello è impossibile.
 
-export function solve(world, maxStates = 200000) {
+export function solve(world, maxStates = 200000, frozen = -1) {
   const start = world.mechs.map((m) => m.initial);
   const startKey = (s, comp) => s.join(',') + '|' + Math.min(...comp);
   const graph0 = computeGraph(world, start);
   const comp0 = component(graph0, world.startBlock);
   const seen = new Set([startKey(start, comp0)]);
-  let frontier = [{ states: start, comp: comp0, moves: [] }];
+  let frontier = [{ states: start, comp: comp0, moves: [], stands: [] }];
   let explored = 0;
   while (frontier.length) {
     const next = [];
     for (const node of frontier) {
-      if (node.comp.has(world.goalBlock)) return { steps: node.moves.length, moves: node.moves };
+      if (node.comp.has(world.goalBlock)) return { steps: node.moves.length, moves: node.moves, stands: node.stands };
       if (++explored > maxStates) return { steps: -1, moves: [], truncated: true };
       // il viandante può stare su qualsiasi blocco della sua zona
       for (let mi = 0; mi < world.mechs.length; mi++) {
+        if (mi === frozen) continue;
         const m = world.mechs[mi];
         const ns = node.states.slice();
         ns[mi] = (ns[mi] + 1) % m.n;
         const g = computeGraph(world, ns);
         // il viandante aziona il meccanismo stando su un blocco qualsiasi della zona,
         // purché il meccanismo non lo ribalti; dove si trova cambia la zona che ottiene dopo
+        if (m.leverBlock >= 0) {
+          // con la leva il viandante deve raggiungerla e restarci sopra
+          if (!node.comp.has(m.leverBlock)) continue;
+          const comp = component(g, m.leverBlock);
+          const k = startKey(ns, comp);
+          if (!seen.has(k)) { seen.add(k); next.push({ states: ns, comp, moves: node.moves.concat(mi), stands: node.stands.concat(m.leverBlock) }); }
+          continue;
+        }
         const done = new Set();
         for (const bi of node.comp) {
           if (world.blocks[bi].mech === mi && !canCarry(m)) continue;
@@ -239,11 +256,68 @@ export function solve(world, maxStates = 200000) {
           const k = startKey(ns, comp);
           if (seen.has(k)) continue;
           seen.add(k);
-          next.push({ states: ns, comp, moves: node.moves.concat(mi) });
+          next.push({ states: ns, comp, moves: node.moves.concat(mi), stands: node.stands.concat(bi) });
         }
       }
     }
     frontier = next;
   }
   return { steps: -1, moves: [] };
+}
+
+// ---------------------------------------------------------------------------
+// Controlli di qualità usati dal generatore e da check-levels
+
+const C30 = Math.cos(Math.PI / 6);
+export const projectUnit = (p) => [(p[0] - p[2]) * C30, (p[0] + p[2]) * 0.5 - p[1]];
+
+// sagoma esagonale di un cubo visto lungo (1,1,1)
+const HEX = [[1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1], [1, 0, 1]];
+
+function inConvex(pt, poly) {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const cr = (b[0] - a[0]) * (pt[1] - a[1]) - (b[1] - a[1]) * (pt[0] - a[0]);
+    if (Math.abs(cr) < 1e-9) return false; // sul bordo: non coperto
+    const s = cr > 0 ? 1 : -1;
+    if (sign && s !== sign) return false;
+    sign = s;
+  }
+  return true;
+}
+
+// Piastrelle calpestabili coperte (anche in parte) da blocchi disegnati dopo,
+// con l'ordine del renderer: profondità + bias, a parità l'altezza.
+export function hiddenTiles(world, states) {
+  const g = computeGraph(world, states);
+  const pos = g.pos;
+  const depth = pos.map((p, i) => depthOf(p) + world.blocks[i].bias);
+  const hex = pos.map((p) => HEX.map((c) => projectUnit([p[0] + c[0], p[1] + c[1], p[2] + c[2]])));
+  const hidden = [];
+  for (const i of g.neighbors.keys()) {
+    const p = pos[i];
+    const top = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => projectUnit([p[0] + a, p[1] + 1, p[2] + b]));
+    const c = projectUnit([p[0] + 0.5, p[1] + 1, p[2] + 0.5]);
+    const samples = [c, ...top.map((v) => [c[0] + (v[0] - c[0]) * 0.6, c[1] + (v[1] - c[1]) * 0.6])];
+    for (let j = 0; j < pos.length; j++) {
+      if (j === i) continue;
+      const later = depth[j] > depth[i] || (depth[j] === depth[i] && pos[j][1] > p[1]);
+      if (!later) continue;
+      if (samples.some((s) => inConvex(s, hex[j]))) { hidden.push(i); break; }
+    }
+  }
+  return hidden;
+}
+
+// Tutte le combinazioni di stati dei meccanismi (per livelli piccoli).
+export function allStates(world, limit = 512) {
+  let combos = [[]];
+  for (const m of world.mechs) {
+    const next = [];
+    for (const c of combos) for (let s = 0; s < m.n; s++) next.push(c.concat(s));
+    combos = next;
+    if (combos.length > limit) return combos.slice(0, limit);
+  }
+  return combos;
 }

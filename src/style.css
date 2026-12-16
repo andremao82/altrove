@@ -138,3 +138,5 @@ h2 { font-family: var(--serif); font-weight: 400; font-size: 28px; margin: 0; }
 /* livelli notturni: testi chiari */
 body.dark #level-title, body.dark #level-num, body.dark #level-hint { color: rgba(240, 236, 255, 0.85); }
 body.dark .hud .icon { background: rgba(255, 255, 255, 0.16); color: #f0ecff; }
+.chapter { grid-column: 1 / -1; text-align: left; font-family: var(--serif); font-size: 14px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-soft); margin: 10px 4px 0; }
+.chapter:first-child { margin-top: 0; }

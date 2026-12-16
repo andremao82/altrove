@@ -1,6 +1,6 @@
-import { buildWorld, resetWorld, computeGraph, findPath, canCarry, depthOf } from './world.js';
-import { Renderer } from './render.js';
-import { unlock, sfx, toggleMute, isMuted } from './audio.js';
+import { buildWorld, resetWorld, computeGraph, findPath, canCarry, depthOf } from './world.js?v=3';
+import { Renderer } from './render.js?v=3';
+import { unlock, sfx, toggleMute, isMuted } from './audio.js?v=3';
 
 const STEP_TIME = 0.3;   // secondi per piastrella
 const MECH_TIME = 0.6;   // secondi per un quarto di giro
@@ -28,8 +28,9 @@ const progress = {
 // Livelli
 
 async function loadLevels() {
-  const res = await fetch('levels/levels.json');
-  levels = (await res.json()).levels;
+  const [hand, gen] = await Promise.all(['levels/levels.json', 'levels/generated.json'].map((f) =>
+    fetch(f, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : { levels: [] })).catch(() => ({ levels: [] }))));
+  levels = [...hand.levels, ...gen.levels];
 }
 
 function startLevel(i) {
@@ -37,7 +38,7 @@ function startLevel(i) {
   world = buildWorld(levels[i]);
   resetWorld(world);
   graph = computeGraph(world);
-  player = { block: world.startBlock, path: [], next: -1, t: 0, dir: 1 };
+  player = { block: world.startBlock, path: [], next: -1, t: 0, dir: 1, pendingMech: -1 };
   won = false;
   marker = null;
   renderer.fit(world);
@@ -84,6 +85,12 @@ function update(dt) {
       sfx.step();
       if (player.block === world.goalBlock) return win();
       advance();
+      // arrivato sulla leva: la aziona
+      if (player.next < 0 && player.pendingMech >= 0) {
+        const mi = player.pendingMech;
+        player.pendingMech = -1;
+        if (player.block === world.mechs[mi].leverBlock) activate(mi);
+      }
     }
   }
 }
@@ -150,16 +157,36 @@ function onTap(x, y) {
   if (!world || won || screen !== 'play') return;
   const hit = renderer.hitTest(x, y);
   if (!hit) return;
-  if (hit.handle !== undefined) return activate(hit.handle);
+  if (hit.handle !== undefined) return requestActivate(hit.handle);
   if (anyMechMoving()) return;
+  player.pendingMech = -1;
   const target = hit.block;
-  if (!graph.neighbors.has(target)) { marker = { x, y, t0: time, ok: false }; sfx.blocked(); return; }
   const from = player.next >= 0 ? player.next : player.block;
-  const path = findPath(graph, from, target);
+  const path = graph.neighbors.has(target) ? findPath(graph, from, target) : null;
+  // un blocco di un meccanismo che non si può raggiungere fa da manovella
+  const mech = world.blocks[target].mech;
+  if (!path && mech >= 0 && world.mechs[mech].handle && player.next < 0) return requestActivate(mech);
+  if (!graph.neighbors.has(target)) { marker = { x, y, t0: time, ok: false }; sfx.blocked(); return; }
   const tc = renderer.project(renderer.topCentre(world, target));
   if (!path) { marker = { x: tc[0], y: tc[1], t0: time, ok: false }; sfx.blocked(); return; }
   marker = { x: tc[0], y: tc[1], t0: time, ok: true };
   player.path = path.slice(1);
+  if (player.next < 0) advance();
+}
+
+// Con una leva il viandante prima ci cammina sopra, poi la aziona.
+function requestActivate(mi) {
+  const m = world.mechs[mi];
+  if (m.leverBlock < 0) return activate(mi);
+  if (m.anim || anyMechMoving()) return;
+  if (player.block === m.leverBlock && player.next < 0) return activate(mi);
+  const from = player.next >= 0 ? player.next : player.block;
+  const path = findPath(graph, from, m.leverBlock);
+  const tc = renderer.project(renderer.topCentre(world, m.leverBlock));
+  if (!path) { marker = { x: tc[0], y: tc[1], t0: time, ok: false }; sfx.blocked(); return; }
+  marker = { x: tc[0], y: tc[1], t0: time, ok: true };
+  player.path = path.slice(1);
+  player.pendingMech = mi;
   if (player.next < 0) advance();
 }
 
@@ -196,6 +223,12 @@ function buildSelect() {
   grid.innerHTML = '';
   const unlocked = progress.unlocked;
   levels.forEach((lv, i) => {
+    if (i % 10 === 0) {
+      const h = document.createElement('div');
+      h.className = 'chapter';
+      h.textContent = `Capitolo ${toRoman(i / 10 + 1)}`;
+      grid.appendChild(h);
+    }
     const b = document.createElement('button');
     b.className = 'level-btn';
     b.disabled = i >= unlocked;
@@ -227,7 +260,7 @@ window.addEventListener('resize', () => renderer.resize());
   await loadLevels();
   world = buildWorld(levels[0]);
   graph = computeGraph(world);
-  player = { block: world.startBlock, path: [], next: -1, t: 0, dir: 1 };
+  player = { block: world.startBlock, path: [], next: -1, t: 0, dir: 1, pendingMech: -1 };
   renderer.fit(world);
   showScreen('title');
   requestAnimationFrame(frame);
@@ -240,4 +273,5 @@ window.addEventListener('resize', () => renderer.resize());
 })();
 
 // usato dai test nel browser
-window.__altrove = { get world() { return world; }, get graph() { return graph; }, get player() { return player; }, onTap, activate, startLevel, renderer };
+window.__altrove = { get world() { return world; }, get graph() { return graph; }, get player() { return player; }, onTap, activate, requestActivate,
+  walkTo(bi) { const p = findPath(graph, player.block, bi); if (p && p.length > 1) { player.path = p.slice(1); if (player.next < 0) advance(); } return !!p; }, startLevel, renderer };

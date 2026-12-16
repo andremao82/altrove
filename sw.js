@@ -1,10 +1,10 @@
 // Service worker: mette in cache tutti i file così il gioco funziona anche offline.
 // Cambia VERSION a ogni aggiornamento per far scaricare la nuova versione.
-const VERSION = 'altrove-v1';
+const VERSION = 'altrove-v3';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest',
-  'src/style.css', 'src/game.js', 'src/world.js', 'src/render.js', 'src/audio.js',
-  'levels/levels.json',
+  'src/style.css?v=3', 'src/game.js?v=3', 'src/world.js?v=3', 'src/render.js?v=3', 'src/audio.js?v=3',
+  'levels/levels.json', 'levels/generated.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 
