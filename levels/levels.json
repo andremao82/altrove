@@ -1,0 +1,173 @@
+{
+  "levels": [
+    {
+      "name": "Il primo passo",
+      "hint": "Tocca una piastrella per camminare",
+      "palette": "alba",
+      "start": [0, 0, 0],
+      "goal": [4, 0, 3],
+      "boxes": [[0, 0, 0, 4, 0, 0], [4, 0, 1, 4, 0, 3]],
+      "pillars": [[0, 0, 0, 3], [2, 0, 0, 2], [4, 0, 0, 4], [4, 0, 3, 2]]
+    },
+    {
+      "name": "Il ponte",
+      "hint": "Tocca la manovella per girare il ponte",
+      "palette": "salvia",
+      "start": [0, 0, 0],
+      "goal": [6, 0, 0],
+      "boxes": [[0, 0, 0, 2, 0, 0], [4, 0, 0, 6, 0, 0]],
+      "pillars": [[0, 0, 0, 3], [2, 0, 0, 2], [4, 0, 0, 2], [6, 0, 0, 3]],
+      "mechs": [
+        {
+          "type": "rotate", "axis": "y", "pivot": [3, 0, 2], "state": 2,
+          "blocks": [[3, 0, 2, {"walk": false}], [3, 0, 1], [3, 0, 0]],
+          "pillars": [[3, 0, 2, 3]],
+          "handle": [3.5, 1, 2.5]
+        }
+      ]
+    },
+    {
+      "name": "Prospettiva",
+      "hint": "Ciò che sembra unito, è unito",
+      "palette": "corallo",
+      "start": [0, 0, 0],
+      "goal": [7, 4, 9],
+      "boxes": [[0, 0, 0, 2, 0, 0], [6, 3, 6, 6, 3, 6], [7, 4, 8, 7, 4, 9]],
+      "pillars": [[0, 0, 0, 3], [2, 0, 0, 3], [6, 3, 6, 7], [7, 4, 9, 8]],
+      "mechs": [
+        {
+          "type": "rotate", "axis": "y", "pivot": [6, 3, 6], "state": 3,
+          "blocks": [[6, 3, 5], [6, 3, 4], [6, 3, 3]],
+          "handle": [6.5, 1.5, 7.05]
+        }
+      ]
+    },
+    {
+      "name": "L'ascensore",
+      "hint": "Sali sulla piattaforma, poi azionala",
+      "palette": "ardesia",
+      "start": [0, 0, 0],
+      "goal": [1, 3, -2],
+      "boxes": [[0, 0, 0, 2, 0, 0], [3, 3, -1, 3, 3, -2], [1, 3, -2, 2, 3, -2]],
+      "pillars": [[0, 0, 0, 3], [2, 0, 0, 3], [3, 3, -1, 6], [1, 3, -2, 6]],
+      "mechs": [
+        {
+          "type": "slide", "offsets": [[0, 0, 0], [0, 3, 0]],
+          "blocks": [[3, 0, 0]],
+          "handle": [3.5, -0.6, 1.25]
+        }
+      ]
+    },
+    {
+      "name": "Il muro",
+      "hint": "Non tutto ciò che sta in piedi deve restarci",
+      "palette": "menta",
+      "start": [0, 0, 0],
+      "goal": [6, 0, 0],
+      "boxes": [[0, 0, 0, 1, 0, 0], [5, 0, 0, 6, 0, 0]],
+      "pillars": [[0, 0, 0, 3], [1, 0, 0, 2], [4, 0, 0, 3], [5, 0, 0, 2], [6, 0, 0, 3]],
+      "mechs": [
+        {
+          "type": "rotate", "axis": "z", "pivot": [4, 0, 0], "states": 2, "pingpong": true,
+          "blocks": [[4, 0, 0], [4, 1, 0], [4, 2, 0]],
+          "handle": [4.5, -0.5, 1.03]
+        }
+      ]
+    },
+    {
+      "name": "Girotondo",
+      "hint": "Resta a bordo mentre gira",
+      "palette": "vespro",
+      "start": [0, 0, 0],
+      "goal": [3, 0, 3],
+      "boxes": [[0, 0, 0, 1, 0, 0], [3, 0, 2, 3, 0, 3]],
+      "pillars": [[0, 0, 0, 2], [1, 0, 0, 3], [3, 0, 0, 4], [3, 0, 3, 3]],
+      "mechs": [
+        {
+          "type": "rotate", "axis": "y", "pivot": [3, 0, 0], "state": 1,
+          "blocks": [[2, 0, 0], [3, 0, 0], [4, 0, 0]],
+          "handle": [3.5, -1.2, 1.03]
+        }
+      ]
+    },
+    {
+      "name": "Due altezze",
+      "hint": "Guarda dove finisce il sentiero",
+      "palette": "salvia",
+      "start": [0, 0, 0],
+      "goal": [0, 4, 0],
+      "boxes": [[0, 0, 0, 1, 0, 0], [2, 2, -1, 2, 2, -2], [0, 2, -2, 1, 2, -2], [0, 4, 0, 1, 4, 0]],
+      "pillars": [[0, 0, 0, 3], [1, 0, 0, 2], [2, 2, -1, 5], [0, 2, -2, 5], [1, 4, 0, 2], [0, 4, 0, 1]],
+      "mechs": [
+        {
+          "type": "slide", "offsets": [[0, 0, 0], [0, 2, 0]],
+          "blocks": [[2, 0, 0]],
+          "handle": [2.5, -0.6, 1.25]
+        }
+      ]
+    },
+    {
+      "name": "Il cortile",
+      "hint": "Ogni manovella ha il suo momento",
+      "palette": "alba",
+      "start": [0, 0, 0],
+      "goal": [6, 3, -2],
+      "boxes": [[0, 0, 0, 2, 0, 0], [6, 3, -1, 6, 3, -2]],
+      "pillars": [[0, 0, 0, 3], [2, 0, 0, 2], [4, 0, 0, 3], [6, 3, -1, 6], [6, 3, -2, 6]],
+      "mechs": [
+        {
+          "type": "rotate", "axis": "y", "pivot": [4, 0, 0], "state": 3,
+          "blocks": [[3, 0, 0], [4, 0, 0]],
+          "handle": [4.5, -0.5, 1.03]
+        },
+        {
+          "type": "slide", "offsets": [[0, 0, 0], [0, 3, 0]],
+          "blocks": [[6, 0, 0]],
+          "handle": [6.5, -0.6, 1.25]
+        }
+      ]
+    },
+    {
+      "name": "Il muro e il ponte",
+      "hint": "Prima abbassa, poi gira",
+      "palette": "corallo",
+      "start": [0, 0, 0],
+      "goal": [6, 0, 3],
+      "boxes": [[0, 0, 0, 1, 0, 0], [6, 0, 2, 6, 0, 3]],
+      "pillars": [[0, 0, 0, 3], [1, 0, 0, 2], [4, 0, 0, 3], [6, 0, 0, 4], [6, 0, 3, 3]],
+      "mechs": [
+        {
+          "type": "rotate", "axis": "z", "pivot": [4, 0, 0], "states": 2, "pingpong": true,
+          "blocks": [[4, 0, 0], [4, 1, 0], [4, 2, 0]],
+          "handle": [4.5, -0.5, 1.03]
+        },
+        {
+          "type": "rotate", "axis": "y", "pivot": [6, 0, 0], "state": 1,
+          "blocks": [[5, 0, 0], [6, 0, 0]],
+          "handle": [7.03, -1.5, 0.5]
+        }
+      ]
+    },
+    {
+      "name": "Altrove",
+      "hint": "Il sentiero continua dove non te lo aspetti",
+      "palette": "ardesia",
+      "start": [0, 0, 0],
+      "goal": [9, 5, -1],
+      "boxes": [[0, 0, 0, 2, 0, 0], [3, 2, -1, 3, 2, -2], [8, 5, -1, 9, 5, -1]],
+      "pillars": [[0, 0, 0, 3], [2, 0, 0, 2], [3, 2, -1, 5], [3, 2, -4, 5], [8, 5, -1, 3], [9, 5, -1, 5]],
+      "mechs": [
+        {
+          "type": "slide", "offsets": [[0, 0, 0], [0, 2, 0]],
+          "blocks": [[3, 0, 0]],
+          "handle": [3.5, -0.6, 1.25]
+        },
+        {
+          "type": "rotate", "axis": "y", "pivot": [3, 2, -4], "state": 2,
+          "blocks": [[3, 2, -4], [3, 2, -3]],
+          "handle": [3.5, 0.5, -2.97]
+        }
+      ]
+    }
+  ]
+}

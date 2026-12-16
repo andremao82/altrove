@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Altrove</title>
+  <meta name="description" content="Un viandante, una lanterna e architetture che esistono solo se le guardi dal punto giusto.">
+  <meta name="theme-color" content="#d6aecb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Altrove">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body data-screen="title">
+  <canvas id="scene"></canvas>
+
+  <section class="screen" data-screen="title">
+    <div class="title-card">
+      <h1>Altrove</h1>
+      <p class="tagline">Ogni strada esiste,<br>se la guardi dal punto giusto.</p>
+      <button id="btn-play" class="primary">Gioca</button>
+      <button id="btn-levels" class="ghost">Livelli</button>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="select">
+    <div class="select-card">
+      <header><button id="btn-back" class="icon" aria-label="Indietro">‹</button><h2>Livelli</h2></header>
+      <div id="level-grid"></div>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="play">
+    <div class="hud">
+      <button id="btn-menu" class="icon" aria-label="Livelli">☰</button>
+      <div class="spacer"></div>
+      <button id="btn-sound" class="icon" aria-label="Suono">♪</button>
+      <button id="btn-restart" class="icon" aria-label="Ricomincia">↺</button>
+    </div>
+    <div id="level-title">
+      <div id="level-num"></div>
+      <div id="level-name"></div>
+      <div id="level-hint"></div>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="done">
+    <div class="done-card">
+      <p class="small">Completato</p>
+      <h2 id="done-name"></h2>
+      <p id="done-last" class="small">Hai percorso tutte le strade, per ora.</p>
+      <button id="btn-next" class="primary">Avanti</button>
+      <button id="btn-done-menu" class="ghost">Livelli</button>
+    </div>
+  </section>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
