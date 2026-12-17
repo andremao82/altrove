@@ -3,7 +3,7 @@
 // Un livello è accettato solo se: si risolve, ogni meccanismo serve, nessuna
 // piastrella è coperta, le manovelle non stanno sopra il sentiero e sta nello schermo.
 import {
-  buildWorld, solve, settledPos, key3, computeGraph, hiddenTiles, allStates, projectUnit, component,
+  buildWorld, solve, settledPos, key3, computeGraph, hiddenTiles, allStates, projectUnit, component, plateBarrier,
 } from './world.js';
 
 export function rng(seed) {
@@ -80,21 +80,48 @@ class Builder {
     return true;
   }
 
-  // ponte girevole: il blocco mancante arriva ruotando un braccio attorno a un perno a lato
+  // scala: sale se il sentiero va verso il fondo, scende se viene verso la telecamera,
+  // così la rampa non nasconde mai il viandante
+  stairs() {
+    const d = this.d, k = this.int(1, 3);
+    const away = d[0] < 0 || d[2] < 0;
+    const r = away ? d : [-d[0], 0, -d[2]];
+    const name = (r[0] ? (r[0] > 0 ? '+x' : '-x') : (r[2] > 0 ? '+z' : '-z'));
+    const steps = [];
+    for (let i = 0; i < k; i++) steps.push(away ? add(this.p, [d[0], 1, d[2]], i + 1) : add(add(this.p, d, i + 1), [0, -1, 0], i));
+    const last = steps[k - 1];
+    const landing = away ? add(last, d) : add(add(last, d), [0, -1, 0]);
+    const above = steps.map((c) => add(c, [0, 1, 0]));
+    if (!this.clear([...steps, ...above, landing, add(landing, [0, 1, 0])])) return false;
+    [...steps, ...above, landing].forEach((c) => this.claim(c));
+    steps.forEach((c) => this.blocks.push([...c, { stair: name }]));
+    this.blocks.push(landing);
+    if (this.R() < 0.5) this.pillar(landing, this.int(1, 3));
+    this.p = landing;
+    this.shifted = false;
+    return true;
+  }
+
+  // ponte girevole: il blocco mancante arriva ruotando un braccio attorno a un perno a lato.
+  // Verso il fondo il braccio può essere una scala che sale di un piano.
   bridge() {
+    const climb = (this.d[0] < 0 || this.d[2] < 0) && this.R() < 0.4;
     const q1 = add(this.p, this.d);
+    if (climb) q1[1] += 1;
     const s = this.pick(perps(this.d));
     const pivot = add(q1, s, 2);
     const arm = [add(q1, s), q1];
     const sweep = [];
     for (const off of [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]]) sweep.push(add(pivot, off), add(pivot, off, 2));
     const next = add(q1, this.d);
-    if (!this.clear([pivot, ...sweep, next])) return false;
-    [pivot, ...sweep].forEach((c) => this.claim(c));
+    const extra = climb ? [add(this.p, [0, 1, 0])] : [];
+    if (!this.clear([pivot, ...sweep, next, ...extra])) return false;
+    [pivot, ...sweep, ...extra].forEach((c) => this.claim(c));
+    const name = this.d[0] ? '-x' : '-z';
     this.mechs.push({
       kind: 'bridge', before: this.blocks.length,
       type: 'rotate', axis: 'y', pivot, state: this.int(1, 3),
-      blocks: [[...pivot, { walk: false }], arm[0], arm[1]],
+      blocks: [[...pivot, { walk: false }], arm[0], climb ? [...arm[1], { stair: name }] : arm[1]],
       handle: [pivot[0] + 0.5, pivot[1] + 1, pivot[2] + 0.5],
     });
     this.pillar(pivot, this.int(2, 3));
@@ -157,11 +184,15 @@ class Builder {
   // ponti e muri diventano leve: si azionano stando su una piastrella fissa raggiungibile
   // prima del meccanismo (anche molto indietro, o in una nicchia a lato).
   // Ascensori e piattaforme girevoli restano manovelle libere perché devono trasportare il viandante.
-  levers(backBias) {
+  levers(backBias, plateChance) {
     const goal = this.p;
+    const taken = (c) => eq(c, goal) || eq(c, [0, 0, 0]) || c[3] || this.mechs.some((o) => (o.lever && eq(o.lever, c)) || (o.plate && eq(o.plate, c)));
     for (const m of this.mechs) {
       if (m.kind !== 'bridge' && m.kind !== 'wall') continue;
-      const region = this.blocks.slice(0, m.before);
+      const region = this.blocks.slice(0, m.before).filter((c) => !c[3]);
+      if (!region.length) return false;
+      // pulsante a pressione: in una nicchia o proprio sul sentiero, dove passarci lo aziona
+      const plate = this.R() < plateChance;
       // più backBias è alto, più la leva tende a stare lontano, verso l'inizio
       const pickBack = () => region[Math.floor(Math.pow(this.R(), 1 + backBias * 2) * region.length)];
       let lever = null;
@@ -170,7 +201,7 @@ class Builder {
           const c = pickBack();
           const sd = this.pick(DIRS);
           const a = add(c, sd);
-          if (this.clear([a, add(a, sd), [a[0], a[1] + 1, a[2]], [a[0], a[1] - 1, a[2]]])) {
+          if (!eq(c, [0, 0, 0]) && this.clear([a, add(a, sd), [a[0], a[1] + 1, a[2]], [a[0], a[1] - 1, a[2]]])) {
             this.claim(a);
             this.blocks.push(a);
             lever = a;
@@ -179,10 +210,10 @@ class Builder {
       }
       for (let t = 0; t < 8 && !lever; t++) {
         const c = pickBack();
-        if (!eq(c, goal) && !this.mechs.some((o) => o.lever && eq(o.lever, c))) lever = c;
+        if (!taken(c)) lever = c;
       }
       if (!lever) return false;
-      m.lever = lever;
+      if (plate) m.plate = lever.slice(0, 3); else m.lever = lever.slice(0, 3);
       delete m.handle;
     }
     return true;
@@ -227,7 +258,9 @@ export function difficulty(n) {
   const shiftChance = Math.min(0.6, 0.15 + n * 0.008);
   const target = 2.5 + n * 0.14;
   const backBias = Math.min(1, n / 60);
-  return { mechs, kinds, shiftChance, target, levers: true, backBias };
+  const plateChance = n < 2 ? 0 : Math.min(0.5, 0.25 + n * 0.004);
+  const stairChance = 0.35;
+  return { mechs, kinds, shiftChance, target, levers: true, backBias, plateChance, stairChance };
 }
 
 // Difficoltà: azionamenti minimi + cambi di meccanismo nella soluzione migliore
@@ -250,12 +283,13 @@ export function compose(R, diff) {
       if (!ok && attempt === 1) b.d = b.pick(perps(b.d));
     }
     if (!ok) return null;
-    if (R() < 0.6 && !b.walk(b.int(1, 2))) return null;
+    if (R() < diff.stairChance) { if (!b.stairs() && !b.walk(b.int(1, 2))) return null; }
+    else if (R() < 0.6 && !b.walk(b.int(1, 2))) return null;
   }
   if (R() < diff.shiftChance) b.shift();
   if (!b.walk(b.int(1, 2))) return null;
   const goal = b.p;
-  if (diff.levers && !b.levers(diff.backBias)) return null;
+  if (diff.levers && !b.levers(diff.backBias, diff.plateChance || 0)) return null;
   return {
     start: [0, 0, 0],
     goal,
@@ -295,15 +329,18 @@ export function reject(def, minSteps) {
     const st = world.mechs.map((m) => m.initial);
     let g = computeGraph(world, st);
     let zone = component(g, world.startBlock);
+    const barrier = plateBarrier(world);
+    zone = component(g, world.startBlock, barrier);
     const covered = (z) => hiddenTiles(world, st).some((h) => z.has(h));
     if (covered(zone)) return 'piastrella coperta';
-    for (const mi of r.moves) {
+    for (let k = 0; k < r.moves.length; k++) {
+      const mi = r.moves[k];
       st[mi] = (st[mi] + 1) % world.mechs[mi].n;
       g = computeGraph(world, st);
       const m = world.mechs[mi];
       const next = new Set();
-      const from = m.leverBlock >= 0 ? [m.leverBlock] : [...zone];
-      for (const b of from) for (const x of component(g, b)) next.add(x);
+      const from = m.leverBlock >= 0 || m.plateBlock >= 0 ? [r.stands[k]] : [...zone];
+      for (const b of from) for (const x of component(g, b, barrier)) next.add(x);
       if (covered(new Set([...zone, ...next]))) return 'piastrella coperta';
       zone = next;
     }
@@ -315,8 +352,15 @@ export function reject(def, minSteps) {
     const p = g.pos[i];
     return projectUnit([p[0] + 0.5, p[1] + 1, p[2] + 0.5]);
   });
-  const handles = world.mechs.map((m) => projectUnit(m.handle));
+  const handles = world.mechs.map((m) => (m.handle ? projectUnit(m.handle) : [1e9, 1e9]));
   for (let i = 0; i < handles.length; i++) {
+    if (world.mechs[i].plateBlock >= 0) {
+      const pb = world.mechs[i].plateBlock;
+      if (!g.neighbors.has(pb)) return 'pulsante non calpestabile';
+      if (pb === world.goalBlock || pb === world.startBlock) return 'pulsante sulla meta';
+      if (world.mechs.some((o, j) => j !== i && (o.leverBlock === pb || o.plateBlock === pb))) return 'pulsanti sovrapposti';
+      continue;
+    }
     if (world.mechs[i].leverBlock >= 0) {
       if (!g.neighbors.has(world.mechs[i].leverBlock)) return 'leva non calpestabile';
       if (world.mechs.some((o, j) => j !== i && o.leverBlock === world.mechs[i].leverBlock)) return 'leve sovrapposte';

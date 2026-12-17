@@ -1,6 +1,6 @@
 // Disegno isometrico su Canvas 2D: cubi a facce piatte, nebbia verso il basso,
 // viandante con lanterna, meta luminosa e manovelle.
-import { mechPhase, transformPoint, transformVec, settledPos, depthOf } from './world.js?v=3';
+import { mechPhase, transformPoint, transformVec, settledPos, depthOf } from './world.js?v=4';
 
 const C30 = Math.cos(Math.PI / 6);
 
@@ -27,6 +27,25 @@ const FACES = [
   { idx: [0, 2, 3, 1], n: [0, 0, -1] },
 ];
 const CORNERS = [...Array(8)].map((_, i) => [i & 1, (i >> 1) & 1, (i >> 2) & 1]);
+const CUBE = [[[0, 0, 0], [1, 1, 1]]];
+
+// Una scala è fatta di 4 gradini che salgono verso la direzione r.
+const STEPS = 4;
+const stairCache = new Map();
+function stairBoxes(r) {
+  const k = r.join(',');
+  if (stairCache.has(k)) return stairCache.get(k);
+  const ax = r[0] ? 0 : 2, up = r[0] + r[2] > 0;
+  const list = [];
+  for (let i = 0; i < STEPS; i++) {
+    const lo = [0, 0, 0], hi = [1, (i + 1) / STEPS, 1];
+    lo[ax] = up ? i / STEPS : 1 - (i + 1) / STEPS;
+    hi[ax] = up ? (i + 1) / STEPS : 1 - i / STEPS;
+    list.push([lo, hi]);
+  }
+  stairCache.set(k, list);
+  return list;
+}
 
 function pointInPoly(x, y, pts) {
   let inside = false;
@@ -100,7 +119,7 @@ export class Renderer {
   // Centro della faccia superiore di un blocco, tenendo conto dei meccanismi in movimento.
   topCentre(world, bi) {
     const b = world.blocks[bi];
-    const c = [b.base[0] + 0.5, b.base[1] + 1, b.base[2] + 0.5];
+    const c = [b.base[0] + 0.5, b.base[1] + (b.stair ? 0.5 : 1), b.base[2] + 0.5];
     if (b.mech < 0) return c;
     const m = world.mechs[b.mech];
     return transformPoint(m, c, mechPhase(m));
@@ -147,16 +166,22 @@ export class Renderer {
     world.blocks.forEach((b, bi) => {
       const m = b.mech >= 0 ? world.mechs[b.mech] : null;
       const ph = m ? mechPhase(m) : 0;
-      const corners = CORNERS.map((c) => {
-        const p = [b.base[0] + c[0], b.base[1] + c[1], b.base[2] + c[2]];
-        return m ? transformPoint(m, p, ph) : p;
-      });
-      const centre = [0, 1, 2].map((k) => (corners[0][k] + corners[7][k]) / 2);
-      items.push({ kind: 'block', bi, b, m, ph, corners, cy: centre[1], depth: depthOf(centre) + b.bias });
+      // un cubo, o i gradini di una scala, in coordinate locali
+      const boxes = (b.stair ? stairBoxes(b.stair) : CUBE).map(([lo, hi]) => {
+        const corners = CORNERS.map((c) => {
+          const p = [0, 1, 2].map((k) => b.base[k] + lo[k] + c[k] * (hi[k] - lo[k]));
+          return m ? transformPoint(m, p, ph) : p;
+        });
+        const centre = [0, 1, 2].map((k) => (corners[0][k] + corners[7][k]) / 2);
+        return { corners, d: depthOf(centre) };
+      }).sort((a, c) => a.d - c.d);
+      const centre = m ? transformPoint(m, [b.base[0] + 0.5, b.base[1] + 0.5, b.base[2] + 0.5], ph) : [b.base[0] + 0.5, b.base[1] + 0.5, b.base[2] + 0.5];
+      items.push({ kind: 'block', bi, b, m, ph, boxes, cy: centre[1], depth: depthOf(centre) + b.bias });
     });
     if (scene.player) items.push({ kind: 'player', depth: scene.player.depth, ...scene.player });
     world.mechs.forEach((m, mi) => {
       if (m.leverBlock >= 0) items.push({ kind: 'lever', mi, depth: this.blockDepth(world, m.leverBlock) + 0.98 });
+      if (m.plateBlock >= 0) items.push({ kind: 'plate', mi, depth: this.blockDepth(world, m.plateBlock) + 0.97 });
     });
     const gd = this.blockDepth(world, world.goalBlock);
     items.push({ kind: 'goal', depth: gd + 0.98 });
@@ -168,6 +193,7 @@ export class Renderer {
       if (it.kind === 'block') this.drawBlock(it, scene);
       else if (it.kind === 'player') this.drawPlayer(it, time);
       else if (it.kind === 'lever') this.drawHandle(world, it.mi, time);
+      else if (it.kind === 'plate') this.drawPlate(world, it.mi, scene.pressed === world.mechs[it.mi].plateBlock, time);
       else this.drawGoal(world, time, scene.goalReached);
     }
     world.mechs.forEach((m, mi) => { if (m.handle && m.leverBlock < 0) this.drawHandle(world, mi, time); });
@@ -176,52 +202,76 @@ export class Renderer {
 
   drawBlock(it, scene) {
     const { ctx } = this;
-    const pr = it.corners.map((p) => this.project(p));
     const set = it.b.mech >= 0 ? this.palRGB.mech : this.palRGB.stone;
     const fogT = Math.max(0, Math.min(1, (it.cy - this.fog.lo) / (this.fog.hi - this.fog.lo)));
     const fogMix = 0.25 + 0.75 * Math.pow(fogT, 0.8);
-    const isNode = scene.graph.neighbors.has(it.bi) && !it.m?.anim;
-    for (const f of FACES) {
-      const n = it.m ? transformVec(it.m, f.n, it.ph) : f.n;
-      if (n[0] + n[1] + n[2] <= 0.02) continue;
-      const wt = [Math.max(0, n[1]), Math.max(0, n[0]), Math.max(0, n[2])];
-      const sum = wt[0] + wt[1] + wt[2];
-      let col = [0, 1, 2].map((c) => (set[0][c] * wt[0] + set[1][c] * wt[1] + set[2][c] * wt[2]) / sum);
-      col = mix(this.palRGB.bg[1], col, fogMix);
-      const pts = f.idx.map((i) => pr[i]);
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.closePath();
-      if (n[1] > 0.9) {
-        ctx.fillStyle = rgb(col);
-      } else {
-        // leggera sfumatura verticale sulle pareti
-        const ys = pts.map((p) => p[1]);
-        const g = ctx.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys));
-        g.addColorStop(0, rgb(col, 1.03));
-        g.addColorStop(1, rgb(col, 0.9));
-        ctx.fillStyle = g;
-      }
-      ctx.fill();
-      // bordo sottile dello stesso colore per chiudere le fessure tra facce
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = 0.6;
-      ctx.stroke();
-      this.hits.push({ bi: it.bi, pts });
-      if (isNode && n[1] > 0.9 && fogT > 0) {
-        // piastrella calpestabile: rombo interno appena più chiaro
-        const c = pts.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    const isNode = scene.graph.neighbors.has(it.bi) && !it.m?.anim && !it.b.stair;
+    for (const box of it.boxes) {
+      const pr = box.corners.map((p) => this.project(p));
+      for (const f of FACES) {
+        const n = it.m ? transformVec(it.m, f.n, it.ph) : f.n;
+        if (n[0] + n[1] + n[2] <= 0.02) continue;
+        const wt = [Math.max(0, n[1]), Math.max(0, n[0]), Math.max(0, n[2])];
+        const sum = wt[0] + wt[1] + wt[2];
+        let col = [0, 1, 2].map((c) => (set[0][c] * wt[0] + set[1][c] * wt[1] + set[2][c] * wt[2]) / sum);
+        col = mix(this.palRGB.bg[1], col, fogMix);
+        const pts = f.idx.map((i) => pr[i]);
         ctx.beginPath();
-        pts.forEach((p, i) => {
-          const q = [c[0] + (p[0] - c[0]) * 0.72, c[1] + (p[1] - c[1]) * 0.72];
-          i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
-        });
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        if (n[1] > 0.9) {
+          ctx.fillStyle = rgb(col);
+        } else {
+          // leggera sfumatura verticale sulle pareti
+          const ys = pts.map((p) => p[1]);
+          const g = ctx.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys));
+          g.addColorStop(0, rgb(col, 1.03));
+          g.addColorStop(1, rgb(col, 0.9));
+          ctx.fillStyle = g;
+        }
         ctx.fill();
+        // bordo sottile dello stesso colore per chiudere le fessure tra facce
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+        this.hits.push({ bi: it.bi, pts });
+        if (isNode && n[1] > 0.9 && fogT > 0) {
+          // piastrella calpestabile: rombo interno appena più chiaro
+          const c = pts.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const q = [c[0] + (p[0] - c[0]) * 0.72, c[1] + (p[1] - c[1]) * 0.72];
+            i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
+          });
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(255,255,255,0.16)';
+          ctx.fill();
+        }
       }
     }
+  }
+
+  // Pulsante a pressione: un disco sulla piastrella che si abbassa sotto i piedi.
+  drawPlate(world, mi, pressed, time) {
+    const { ctx } = this;
+    const s = this.view.s;
+    const [x, y] = this.project(this.topCentre(world, world.mechs[mi].plateBlock));
+    const rx = s * 0.36, ry = rx * 0.58;
+    const lift = pressed ? s * 0.015 : s * 0.07;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    ctx.beginPath(); ctx.ellipse(x, y + s * 0.01, rx * 1.12, ry * 1.12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = this.pal.mech[2];
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(x - rx, y - lift, rx * 2, lift);
+    ctx.fillStyle = pressed ? this.pal.mech[1] : this.pal.hat;
+    ctx.beginPath(); ctx.ellipse(x, y - lift, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    // segno al centro, come sui meccanismi collegati
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.45 + 0.2 * Math.sin(time * 2.5 + mi)) + ')';
+    ctx.lineWidth = Math.max(1.2, s * 0.03);
+    ctx.beginPath(); ctx.ellipse(x, y - lift, rx * 0.5, ry * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
   }
 
   drawGoal(world, time, reached) {

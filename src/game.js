@@ -1,6 +1,6 @@
-import { buildWorld, resetWorld, computeGraph, findPath, canCarry, depthOf } from './world.js?v=3';
-import { Renderer } from './render.js?v=3';
-import { unlock, sfx, toggleMute, isMuted } from './audio.js?v=3';
+import { buildWorld, resetWorld, computeGraph, findPath, canCarry, depthOf } from './world.js?v=4';
+import { Renderer } from './render.js?v=4';
+import { unlock, sfx, toggleMute, isMuted } from './audio.js?v=4';
 
 const STEP_TIME = 0.3;   // secondi per piastrella
 const MECH_TIME = 0.6;   // secondi per un quarto di giro
@@ -84,6 +84,13 @@ function update(dt) {
       player.t = 0;
       sfx.step();
       if (player.block === world.goalBlock) return win();
+      // pulsante a pressione: si ferma lì e il meccanismo collegato si muove
+      if (world.plates.has(player.block)) {
+        player.path = [];
+        player.pendingMech = -1;
+        press(world.plates.get(player.block));
+        return;
+      }
       advance();
       // arrivato sulla leva: la aziona
       if (player.next < 0 && player.pendingMech >= 0) {
@@ -145,7 +152,8 @@ function frame(now) {
   time += dt;
   update(dt);
   if (world) {
-    renderer.draw(world, { graph, player: playerScene(), time, goalReached: won, marker });
+    const pressed = player.next >= 0 && player.t > 0.5 ? player.next : player.block;
+    renderer.draw(world, { graph, player: playerScene(), time, goalReached: won, marker, pressed });
   }
   requestAnimationFrame(frame);
 }
@@ -162,7 +170,7 @@ function onTap(x, y) {
   player.pendingMech = -1;
   const target = hit.block;
   const from = player.next >= 0 ? player.next : player.block;
-  const path = graph.neighbors.has(target) ? findPath(graph, from, target) : null;
+  const path = graph.neighbors.has(target) ? route(from, target) : null;
   // un blocco di un meccanismo che non si può raggiungere fa da manovella
   const mech = world.blocks[target].mech;
   if (!path && mech >= 0 && world.mechs[mech].handle && player.next < 0) return requestActivate(mech);
@@ -177,17 +185,32 @@ function onTap(x, y) {
 // Con una leva il viandante prima ci cammina sopra, poi la aziona.
 function requestActivate(mi) {
   const m = world.mechs[mi];
+  if (m.plateBlock >= 0) return;
   if (m.leverBlock < 0) return activate(mi);
   if (m.anim || anyMechMoving()) return;
   if (player.block === m.leverBlock && player.next < 0) return activate(mi);
   const from = player.next >= 0 ? player.next : player.block;
-  const path = findPath(graph, from, m.leverBlock);
+  const path = route(from, m.leverBlock);
   const tc = renderer.project(renderer.topCentre(world, m.leverBlock));
   if (!path) { marker = { x: tc[0], y: tc[1], t0: time, ok: false }; sfx.blocked(); return; }
   marker = { x: tc[0], y: tc[1], t0: time, ok: true };
   player.path = path.slice(1);
   player.pendingMech = mi;
   if (player.next < 0) advance();
+}
+
+function press(mi) {
+  const m = world.mechs[mi];
+  if (m.anim) { m.state = ((m.anim.to % m.n) + m.n) % m.n; m.anim = null; }
+  const to = m.pingpong && m.state + 1 >= m.n ? 0 : m.state + 1;
+  m.anim = { from: m.state, to, t: 0 };
+  sfx.press();
+}
+
+// Percorso che evita i pulsanti, se possibile: salirci li aziona.
+function route(from, to) {
+  const avoid = new Set(world.plates.keys());
+  return findPath(graph, from, to, avoid) || findPath(graph, from, to);
 }
 
 function activate(mi) {
@@ -230,10 +253,25 @@ function buildSelect() {
       grid.appendChild(h);
     }
     const b = document.createElement('button');
-    b.className = 'level-btn';
-    b.disabled = i >= unlocked;
-    b.innerHTML = `<span class="n">${toRoman(i + 1)}</span><span class="t">${i < unlocked ? lv.name : '· · ·'}</span>`;
-    b.onclick = () => { unlock(); sfx.tap(); startLevel(i); };
+    const locked = i >= unlocked;
+    b.className = 'level-btn' + (locked ? ' locked' : '');
+    b.innerHTML = `<span class="n">${toRoman(i + 1)}</span><span class="t">${!locked ? lv.name : '· · ·'}</span>`;
+    b.onclick = () => { if (locked) return; unlock(); sfx.tap(); startLevel(i); };
+    // tenendo premuto un livello bloccato si recuperano i progressi fino a lì
+    if (locked) {
+      let timer = null;
+      const cancel = () => { clearTimeout(timer); timer = null; };
+      b.addEventListener('pointerdown', () => {
+        timer = setTimeout(() => {
+          timer = null;
+          if (confirm(`Sbloccare tutti i livelli fino al ${toRoman(i + 1)}?`)) { progress.unlocked = i + 1; buildSelect(); }
+        }, 900);
+      });
+      b.addEventListener('pointerup', cancel);
+      b.addEventListener('pointerleave', cancel);
+      b.addEventListener('pointercancel', cancel);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
     grid.appendChild(b);
   });
 }
@@ -264,6 +302,8 @@ window.addEventListener('resize', () => renderer.resize());
   renderer.fit(world);
   showScreen('title');
   requestAnimationFrame(frame);
+  // chiede a iOS di non cancellare i progressi salvati
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
@@ -274,4 +314,6 @@ window.addEventListener('resize', () => renderer.resize());
 
 // usato dai test nel browser
 window.__altrove = { get world() { return world; }, get graph() { return graph; }, get player() { return player; }, onTap, activate, requestActivate,
-  walkTo(bi) { const p = findPath(graph, player.block, bi); if (p && p.length > 1) { player.path = p.slice(1); if (player.next < 0) advance(); } return !!p; }, startLevel, renderer };
+  walkTo(bi) { const p = route(player.block, bi); if (p && p.length > 1) { player.path = p.slice(1); if (player.next < 0) advance(); } return !!p; }, startLevel, renderer,
+  // avanza la simulazione senza aspettare i fotogrammi
+  tick(seconds) { for (let t = 0; t < seconds; t += 0.02) { time += 0.02; update(0.02); } } };

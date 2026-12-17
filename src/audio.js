@@ -52,6 +52,10 @@ export const sfx = {
     note(SCALE[0], { dur: 0.7, type: 'sine', vol: 0.14, glideTo: SCALE[4] });
     note(SCALE[2], { when: 0.08, dur: 0.6, type: 'triangle', vol: 0.06 });
   },
+  press() {
+    note(SCALE[1] * 2, { dur: 0.1, type: 'square', vol: 0.03 });
+    note(SCALE[0], { when: 0.05, dur: 0.6, type: 'sine', vol: 0.12, glideTo: SCALE[3] });
+  },
   blocked() { note(180, { dur: 0.18, type: 'triangle', vol: 0.08, glideTo: 140 }); },
   tap() { note(SCALE[5], { dur: 0.15, vol: 0.06 }); },
   win() { [0, 2, 4, 5, 7, 9].forEach((k, i) => note(SCALE[k], { when: i * 0.11, dur: 0.9, vol: 0.12 })); },

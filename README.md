@@ -40,9 +40,17 @@ Aggiungi un oggetto a `levels/levels.json`:
   - `rotate`: `axis` (`x`, `y`, `z`), `pivot`, `state` iniziale, `states` (default 4), `pingpong`
   - `slide`: `offsets`, elenco di spostamenti tra cui alternare
   - `handle`: punto `[x, y, z]` dove disegnare la manovella
+  - `lever`: `[x, y, z]` di una piastrella fissa; il meccanismo si aziona solo stando lì
+  - `plate`: `[x, y, z]` di una piastrella fissa con un **pulsante a pressione**: ogni volta che
+    il viandante ci sale, il meccanismo avanza di uno stato (il viandante si ferma sul pulsante, e
+    quando cammina altrove lo evita se può)
 - `palette`: `alba`, `salvia`, `corallo`, `ardesia`, `menta`, `vespro`
 
-Opzione dei blocchi: `walk: false` (non calpestabile), `bias` (corregge l'ordine di disegno).
+Opzioni dei blocchi: `walk: false` (non calpestabile), `bias` (corregge l'ordine di disegno),
+`stair: "-x"` (una **scala** che sale verso quel lato: `+x`, `-x`, `+z`, `-z`). Una scala collega
+solo la piastrella un piano più in basso dal lato opposto e quella alla stessa altezza in cima,
+oppure altre scale nella stessa direzione. Le scale che salgono verso `-x` o `-z` non coprono mai il
+viandante. Una scala può far parte di un meccanismo e gira con lui.
 Le coordinate dei blocchi di un meccanismo si scrivono per lo stato 0.
 
 Poi verifica:
@@ -54,16 +62,19 @@ node tools/check-levels.mjs
 ## Livelli generati automaticamente
 
 ```bash
-node tools/generate-levels.mjs 90
+node tools/generate-levels.mjs 88
 ```
 
 [src/generator.js](src/generator.js) compone ogni livello a pezzi: camminate, ponti girevoli,
-ascensori, piattaforme girevoli su cui farsi trasportare, muri che si abbassano e salti di
-prospettiva (il sentiero continua più vicino alla telecamera, ma sullo schermo sembra attaccato).
+ascensori, piattaforme girevoli su cui farsi trasportare, muri che si abbassano, scale, ponti il
+cui braccio è una scala che sale di un piano e salti di prospettiva (il sentiero continua più
+vicino alla telecamera, ma sullo schermo sembra attaccato).
 
 Ponti e muri diventano **leve**: si azionano solo stando sulla loro piastrella, che il generatore
 mette in una zona già attraversata, a volte molto indietro o in una nicchia. Nei livelli a mano le
-leve si scrivono con `"lever": [x, y, z]` al posto di `"handle"`.
+leve si scrivono con `"lever": [x, y, z]` al posto di `"handle"`. Dal terzo livello generato
+alcune diventano **pulsanti a pressione**, a volte proprio sul sentiero: passarci sopra muove il
+meccanismo, quindi conta quante volte ci si sale.
 
 Per ogni livello il generatore prova molti candidati validi e tiene quello il cui punteggio di
 difficoltà (azionamenti minimi + cambi di meccanismo nella soluzione) è più vicino all'obiettivo,

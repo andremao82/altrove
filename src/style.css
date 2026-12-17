@@ -86,12 +86,18 @@ h2 { font-family: var(--serif); font-weight: 400; font-size: 28px; margin: 0; }
 .ghost { background: transparent; color: var(--ink); border: 1.5px solid rgba(47, 39, 64, 0.2); }
 .primary:active, .ghost:active, .icon:active, .level-btn:active { transform: scale(0.97); }
 
-.select-card { padding: 20px 18px 22px; max-height: 100%; display: flex; flex-direction: column; }
+.select-card { padding: 20px 18px 22px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 .select-card header { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
 .select-card header h2 { flex: 1; text-align: left; font-size: 24px; }
-#level-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; overflow-y: auto; padding: 2px; }
+#level-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 2px;
+  /* solo scorrimento verticale: i nomi lunghi non devono allargare la griglia */
+  overflow-x: hidden; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .level-btn {
   aspect-ratio: 1;
+  min-width: 0;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.7);
   border: 1.5px solid rgba(47, 39, 64, 0.1);
@@ -99,8 +105,8 @@ h2 { font-family: var(--serif); font-weight: 400; font-size: 28px; margin: 0; }
   padding: 6px;
 }
 .level-btn .n { font-family: var(--serif); font-size: 22px; }
-.level-btn .t { font-size: 11px; color: var(--ink-soft); line-height: 1.2; }
-.level-btn:disabled { opacity: 0.4; cursor: default; }
+.level-btn .t { font-size: 11px; color: var(--ink-soft); line-height: 1.2; max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+.level-btn.locked { opacity: 0.4; cursor: default; -webkit-touch-callout: none; }
 
 .hud { display: flex; gap: 10px; width: 100%; align-items: center; }
 .hud .spacer { flex: 1; }
